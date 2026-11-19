@@ -1,0 +1,54 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+cases:
+  - note: json_filter_and_remove_slash_paths_follow_opa
+    modules:
+      - |
+        package test
+
+        obj := {"a": 1, "b": {"c": 2, "d": 3}}
+        special := {"a/b": 1, "c~d": 2, "~1": 3, "e": 4}
+
+        result := {
+          "filter_leading_slash": json.filter(obj, ["/a"]),
+          "filter_nested_leading_slash": json.filter(obj, ["/b/c"]),
+          "filter_repeated_leading_slashes": json.filter(obj, ["//a"]),
+          "remove_leading_slash": json.remove(obj, ["/a", "/b/c"]),
+          "filter_escaped_slash": json.filter(special, ["a~1b"]),
+          "filter_escaped_tilde": json.filter(special, ["c~0d"]),
+          "filter_escaped_tilde_then_one": json.filter(special, ["~01"]),
+          "remove_escaped": json.remove(special, ["a~1b", "c~0d", "~01"]),
+          "array_segments_are_not_unescaped": json.filter(special, [["a/b"], ["c~d"]]),
+          "filter_empty_path": json.filter(obj, [""]),
+          "remove_empty_path": json.remove(obj, [""]),
+        }
+    query: data.test.result
+    want_result:
+      filter_leading_slash:
+        a: 1
+      filter_nested_leading_slash:
+        b:
+          c: 2
+      filter_repeated_leading_slashes:
+        a: 1
+      remove_leading_slash:
+        b:
+          d: 3
+      filter_escaped_slash:
+        "a/b": 1
+      filter_escaped_tilde:
+        "c~d": 2
+      filter_escaped_tilde_then_one:
+        "~1": 3
+      remove_escaped:
+        e: 4
+      array_segments_are_not_unescaped:
+        "a/b": 1
+        "c~d": 2
+      filter_empty_path: {}
+      remove_empty_path:
+        a: 1
+        b:
+          c: 2
+          d: 3

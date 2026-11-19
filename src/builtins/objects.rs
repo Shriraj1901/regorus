@@ -187,10 +187,16 @@ fn merge_filters(
     loop {
         match itr.next() {
             Some(Value::String(s)) => {
+                // Same path syntax as OPA: an empty string is the empty path, leading
+                // slashes are ignored, and `~1` / `~0` stand for `/` and `~` in a segment.
+                if s.is_empty() {
+                    continue;
+                }
                 let mut fc = filters;
                 let mut f = &mut fc;
-                for p in s.split('/') {
-                    let vref = f.make_or_get_value_mut(&[p])?;
+                for p in s.trim_start_matches('/').split('/') {
+                    let p = p.replace("~1", "/").replace("~0", "~");
+                    let vref = f.make_or_get_value_mut(&[p.as_str()])?;
                     if *vref == Value::Undefined {
                         *vref = Value::new_object();
                     }
