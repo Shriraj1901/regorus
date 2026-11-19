@@ -1095,17 +1095,16 @@ fn startswith(span: &Span, params: &[Ref<Expr>], args: &[Value], _strict: bool) 
 }
 
 fn replace_n(span: &Span, params: &[Ref<Expr>], args: &[Value], _strict: bool) -> Result<Value> {
-    let name = "trim";
+    let name = "strings.replace_n";
     ensure_args_count(span, name, params, args, 2)?;
     let obj = ensure_object(name, &params[0], args[0].clone())?;
-    let mut s = ensure_string(name, &params[1], &args[1])?;
+    let s = ensure_string(name, &params[1], &args[1])?;
 
     let span = params[0].span();
+    let mut pairs: Vec<(&str, &str)> = Vec::new();
     for item in obj.as_ref().iter_sorted() {
         match item {
-            (Value::String(k), Value::String(v)) => {
-                s = s.replace(k.as_ref(), v.as_ref()).into();
-            }
+            (Value::String(k), Value::String(v)) => pairs.push((k.as_ref(), v.as_ref())),
             _ => {
                 bail!(span.error(
                     format!("`{name}` expects string keys and values in pattern object.").as_str()
@@ -1114,7 +1113,37 @@ fn replace_n(span: &Span, params: &[Ref<Expr>], args: &[Value], _strict: bool) -
         }
     }
 
-    Ok(Value::String(s.clone()))
+    // All pairs are applied in a single left to right pass over `s`, as Go's
+    // strings.NewReplacer (used by OPA) does: replaced text is never scanned
+    // again, so {"a": "b", "b": "a"} swaps a and b. When several keys match at
+    // the same position, the one that comes first in key order wins. An empty key
+    // matches at every position, but not twice in a row at the same position.
+    let mut out = String::with_capacity(s.len());
+    let mut pos = 0usize;
+    let mut prev_match_empty = false;
+    while let Some(rest) = s.get(pos..) {
+        // Guard output growth while rewriting the string.
+        enforce_limit()?;
+        let matched = pairs
+            .iter()
+            .find(|(old, _)| !(old.is_empty() && prev_match_empty) && rest.starts_with(old));
+        if let Some((old, new)) = matched {
+            out.push_str(new);
+            pos = pos.saturating_add(old.len());
+            prev_match_empty = old.is_empty();
+            continue;
+        }
+        prev_match_empty = false;
+        match rest.chars().next() {
+            Some(c) => {
+                out.push(c);
+                pos = pos.saturating_add(c.len_utf8());
+            }
+            None => break,
+        }
+    }
+
+    Ok(Value::String(out.into()))
 }
 
 fn reverse(span: &Span, params: &[Ref<Expr>], args: &[Value], _strict: bool) -> Result<Value> {

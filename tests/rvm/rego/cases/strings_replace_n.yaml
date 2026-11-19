@@ -1,0 +1,47 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+cases:
+  - note: strings_replace_n_applies_all_pairs_in_one_pass
+    modules:
+      - |
+        package test
+
+        result := {
+          "swap": strings.replace_n({"a": "b", "b": "a"}, "abab"),
+          "chain": strings.replace_n({"a": "b", "b": "c"}, "ab"),
+          "chain_reversed_keys": strings.replace_n({"x": "y", "y": "z"}, "xy"),
+          "multi_char_swap": strings.replace_n({"foo": "bar", "bar": "foo"}, "foobar"),
+          "unicode_swap": strings.replace_n({"é": "e", "e": "é"}, "eé"),
+          "earlier_key_wins": strings.replace_n({"a": "1", "ab": "2"}, "abab"),
+        }
+    query: data.test.result
+    want_result:
+      swap: "baba"
+      chain: "bc"
+      chain_reversed_keys: "yz"
+      multi_char_swap: "barfoo"
+      unicode_swap: "ée"
+      earlier_key_wins: "1b1b"
+
+  - note: strings_replace_n_boundaries
+    modules:
+      - |
+        package test
+
+        result := {
+          "no_match": strings.replace_n({"x": "y"}, "abc"),
+          "empty_object": strings.replace_n({}, "abc"),
+          "empty_string": strings.replace_n({"a": "b"}, ""),
+          "delete": strings.replace_n({"a": ""}, "banana"),
+          "empty_key": strings.replace_n({"": "-"}, "ab"),
+          "empty_key_and_empty_string": strings.replace_n({"": "-"}, ""),
+        }
+    query: data.test.result
+    want_result:
+      no_match: "abc"
+      empty_object: "abc"
+      empty_string: ""
+      delete: "bnn"
+      empty_key: "-a-b-"
+      empty_key_and_empty_string: "-"
